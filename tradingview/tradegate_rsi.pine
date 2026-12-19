@@ -42,6 +42,15 @@ showBg    = input.bool(false, "과매수/과매도 배경색", group = grpT)
 showCross = input.bool(false, "과매도 탈출 / 과매수 이탈 점", group = grpT)
 showTable = input.bool(false, "정보 패널", group = grpT)
 
+grpC = "구간 색상 (종가 기준)"
+colorLine = input.bool(true, "RSI 선 색 바꾸기", group = grpC)
+colorBars = input.bool(true, "캔들 색 바꾸기", group = grpC, tooltip = "RSI가 과매수·과매도·중간 구역에 있는 봉의 캔들 색을 바꿉니다. 봉이 마감된 뒤에만 바뀌고, 진행 중인 봉은 원래 색을 유지합니다")
+midLo     = input.float(45, "중간 구역", minval = 0, maxval = 100, step = 1, group = grpC, inline = "mid")
+midHi     = input.float(55, "~", minval = 0, maxval = 100, step = 1, group = grpC, inline = "mid")
+cZoneOB   = input.color(#FF9800, "과매수 색", group = grpC, inline = "zc")
+cZoneOS   = input.color(#00BCD4, "과매도 색", group = grpC, inline = "zc")
+cZoneMid  = input.color(#FFEB3B, "중간 색", group = grpC, inline = "zc")
+
 // ───────────── 색상 ─────────────
 cBull  = #26d39a
 cBear  = #ff4d6d
@@ -65,7 +74,12 @@ htfRsi = request.security(syminfo.tickerid, htf, ta.rsi(src, len)[1], lookahead 
 cRsi  = #7E57C2
 cBand = #787B86
 
-rsiPlot = plot(rsi, "RSI", cRsi)
+// 구간 색: 과매수 / 과매도 / 중간(45~55). 마감된 봉에만 적용 → 진행 중인 봉에서 색이 깜빡이지 않음
+color zoneCol = rsi >= obLvl ? cZoneOB : rsi <= osLvl ? cZoneOS : rsi >= midLo and rsi <= midHi ? cZoneMid : color(na)
+color zoneColDone = barstate.isconfirmed ? zoneCol : color(na)
+
+rsiPlot = plot(rsi, "RSI", colorLine and not na(zoneColDone) ? zoneColDone : cRsi)
+barcolor(colorBars ? zoneColDone : color(na), title = "구간 캔들 색")
 hOb  = hline(obLvl, "과매수", cBand)
 hMid = hline(50, "중심선", color.new(cBand, 50))
 hOs  = hline(osLvl, "과매도", cBand)
