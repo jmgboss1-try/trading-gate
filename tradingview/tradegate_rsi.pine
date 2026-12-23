@@ -31,6 +31,7 @@ showBull  = input.bool(true, "상승 쪽 표시", group = grpD, inline = "side")
 showBear  = input.bool(true, "하락 쪽 표시", group = grpD, inline = "side")
 tol       = input.int(5, "RSI 저점 찾기 허용 봉", minval = 0, maxval = 10, group = grpD, tooltip = "가격 저점(고점) 앞쪽으로 이 봉 수, 뒤쪽으로는 확정된 봉까지 안에서 RSI 최저(최고)값을 찾습니다. 가격 저점과 RSI 저점이 몇 봉 어긋나는 경우를 잡기 위함")
 showPrev  = input.bool(true, "미확정 다이버전스 미리보기", group = grpD, tooltip = "아직 확정 전인 최근 저점(고점)으로 같은 규칙을 검사해 옅은 점선과 '?' 라벨로 미리 보여줍니다. 확정되면 일반 표시로 바뀌고, 조건이 깨지면 사라집니다")
+priceBasis = input.string("종가", "다이버전스 가격 기준", options = ["종가", "심지"], group = grpD, tooltip = "종가: 저점·고점을 종가로 찾고 비교합니다 (RSI와 같은 기준, 긴 꼬리에 흔들리지 않음)\n심지: 최저가·최고가로 찾고 비교합니다")
 onPrice   = input.bool(false, "가격 차트에도 다이버전스 선 표시", group = grpD)
 
 grpM = "상위 타임프레임"
@@ -60,6 +61,9 @@ cHtf   = #4da6ff
 cMuted = #7a83a6
 
 // ───────────── 계산 ─────────────
+// 다이버전스에 쓰는 가격: 종가 기준이면 저점·고점 모두 종가, 심지 기준이면 최저가·최고가
+pLo = priceBasis == "종가" ? close : low
+pHi = priceBasis == "종가" ? close : high
 rsi = ta.rsi(src, len)
 
 maSma = ta.sma(rsi, maLen)
@@ -109,13 +113,13 @@ regStyle  = lineStyIn == "점선" ? line.style_dashed : lineStyIn == "짧은 점
 lblSize   = labelSize == "작게" ? size.small : size.tiny
 
 // ───────────── 다이버전스 ─────────────
-// 1) 저점·고점은 '가격'(심지 포함)에서 찾는다
+// 1) 저점·고점은 '가격'에서 찾는다 (설정에 따라 종가 또는 심지)
 // 2) 그 시점 ±tol봉 안의 RSI 최저·최고값과 비교한다
 // 3) 두 점을 잇는 선을 사이 봉의 가격·RSI가 뚫으면 무효
 // 4) 일반 다이버전스는 첫 점이 과매도/과매수 안, 두 번째 점은 그 구간이 풀린 상태여야 인정 (설정)
 // 모든 ta.* 호출은 매 봉 실행되도록 조건식 밖에서 계산
-plFound = not na(ta.pivotlow(low, lbL, lbR))
-phFound = not na(ta.pivothigh(high, lbL, lbR))
+plFound = not na(ta.pivotlow(pLo, lbL, lbR))
+phFound = not na(ta.pivothigh(pHi, lbL, lbR))
 
 tolL    = tol
 tolR    = math.min(tol, lbR)
@@ -128,8 +132,8 @@ rsiLowBar    = winEnd + ta.lowestbars(rsi, winLen)[winOff]
 rsiHighBar   = winEnd + ta.highestbars(rsi, winLen)[winOff]
 
 pivBar  = bar_index - lbR
-curLow  = low[lbR]
-curHigh = high[lbR]
+curLow  = pLo[lbR]
+curHigh = pHi[lbR]
 
 RSI_SLACK = 0.5 // RSI 선 통과 허용 오차 (RSI 포인트)
 LBL_GAP   = 4.0 // RSI 창 라벨을 선 끝에서 띄우는 거리 (RSI 포인트) — 박스 없이 글자만
@@ -167,7 +171,7 @@ if showReg and showBull and plFound and array.size(plBars) > 0
             bool exited = false
             // 가격: 두 점을 잇는 선을 사이 봉이 뚫으면 무효
             for i = 1 to gap - 1
-                if low[bar_index - (x1 + i)] < p1 + (curLow - p1) * i / gap
+                if pLo[bar_index - (x1 + i)] < p1 + (curLow - p1) * i / gap
                     ok := false
                     break
             // RSI: 실제로 그려지는 RSI 선을 사이 봉이 뚫으면 무효 + 과매도 해소 여부
@@ -205,7 +209,7 @@ if showReg and showBear and phFound and array.size(phBars) > 0
             bool exited = false
             // 가격: 두 점을 잇는 선을 사이 봉이 뚫으면 무효
             for i = 1 to gap - 1
-                if high[bar_index - (x1 + i)] > p1 + (curHigh - p1) * i / gap
+                if pHi[bar_index - (x1 + i)] > p1 + (curHigh - p1) * i / gap
                     ok := false
                     break
             // RSI: 실제로 그려지는 RSI 선을 사이 봉이 뚫으면 무효 + 과매수 해소 여부
@@ -247,7 +251,7 @@ if showHid and rsiLowNear <= osLvl and showBull and plFound and array.size(plBar
             bool exited = false
             // 가격: 두 점을 잇는 선을 사이 봉이 뚫으면 무효
             for i = 1 to gap - 1
-                if low[bar_index - (x1 + i)] < p1 + (curLow - p1) * i / gap
+                if pLo[bar_index - (x1 + i)] < p1 + (curLow - p1) * i / gap
                     ok := false
                     break
             // RSI: 실제로 그려지는 RSI 선을 사이 봉이 뚫으면 무효 + 과매도 해소 여부
@@ -285,7 +289,7 @@ if showHid and rsiHighNear >= obLvl and showBear and phFound and array.size(phBa
             bool exited = false
             // 가격: 두 점을 잇는 선을 사이 봉이 뚫으면 무효
             for i = 1 to gap - 1
-                if high[bar_index - (x1 + i)] > p1 + (curHigh - p1) * i / gap
+                if pHi[bar_index - (x1 + i)] > p1 + (curHigh - p1) * i / gap
                     ok := false
                     break
             // RSI: 실제로 그려지는 RSI 선을 사이 봉이 뚫으면 무효 + 과매수 해소 여부
@@ -394,21 +398,21 @@ if barstate.islast
         int jH = 0
         if lbR > 1
             for i = 1 to lbR - 1
-                if low[i] < low[jL]
+                if pLo[i] < pLo[jL]
                     jL := i
-                if high[i] > high[jH]
+                if pHi[i] > pHi[jH]
                     jH := i
         bool qlFound = true
         bool qhFound = true
         for i = 1 to lbL
-            if low[jL + i] <= low[jL]
+            if pLo[jL + i] <= pLo[jL]
                 qlFound := false
-            if high[jH + i] >= high[jH]
+            if pHi[jH + i] >= pHi[jH]
                 qhFound := false
         qlBar  = bar_index - jL
         qhBar  = bar_index - jH
-        qLow   = low[jL]
-        qHigh  = high[jH]
+        qLow   = pLo[jL]
+        qHigh  = pHi[jH]
         // 후보 주변 RSI 최저/최고 (앞쪽 tol봉 ~ 현재 봉)
         float qRL  = rsi[jL]
         int   qRLB = qlBar
@@ -441,7 +445,7 @@ if barstate.islast
                     bool exited = false
                     // 가격: 두 점을 잇는 선을 사이 봉이 뚫으면 무효
                     for i = 1 to gap - 1
-                        if low[bar_index - (x1 + i)] < p1 + (qLow - p1) * i / gap
+                        if pLo[bar_index - (x1 + i)] < p1 + (qLow - p1) * i / gap
                             ok := false
                             break
                     // RSI: 실제로 그려지는 RSI 선을 사이 봉이 뚫으면 무효 + 과매도 해소 여부
@@ -479,7 +483,7 @@ if barstate.islast
                     bool exited = false
                     // 가격: 두 점을 잇는 선을 사이 봉이 뚫으면 무효
                     for i = 1 to gap - 1
-                        if high[bar_index - (x1 + i)] > p1 + (qHigh - p1) * i / gap
+                        if pHi[bar_index - (x1 + i)] > p1 + (qHigh - p1) * i / gap
                             ok := false
                             break
                     // RSI: 실제로 그려지는 RSI 선을 사이 봉이 뚫으면 무효 + 과매수 해소 여부
@@ -517,7 +521,7 @@ if barstate.islast
                     bool exited = false
                     // 가격: 두 점을 잇는 선을 사이 봉이 뚫으면 무효
                     for i = 1 to gap - 1
-                        if low[bar_index - (x1 + i)] < p1 + (qLow - p1) * i / gap
+                        if pLo[bar_index - (x1 + i)] < p1 + (qLow - p1) * i / gap
                             ok := false
                             break
                     // RSI: 실제로 그려지는 RSI 선을 사이 봉이 뚫으면 무효 + 과매도 해소 여부
@@ -555,7 +559,7 @@ if barstate.islast
                     bool exited = false
                     // 가격: 두 점을 잇는 선을 사이 봉이 뚫으면 무효
                     for i = 1 to gap - 1
-                        if high[bar_index - (x1 + i)] > p1 + (qHigh - p1) * i / gap
+                        if pHi[bar_index - (x1 + i)] > p1 + (qHigh - p1) * i / gap
                             ok := false
                             break
                     // RSI: 실제로 그려지는 RSI 선을 사이 봉이 뚫으면 무효 + 과매수 해소 여부
